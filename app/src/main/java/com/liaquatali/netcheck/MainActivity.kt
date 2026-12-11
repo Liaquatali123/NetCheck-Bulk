@@ -221,7 +221,7 @@ private fun NetCheckScreen(vm: NetCheckViewModel = viewModel()) {
                     GlassPanel {
                         Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(if (showHistory) Icons.Default.History else Icons.Default.WifiFind, null, tint = Color(0xFF7697B5), modifier = Modifier.size(32.dp))
+                                Icon(if (showHistory) Icons.Default.History else Icons.Default.Search, null, tint = Color(0xFF7697B5), modifier = Modifier.size(32.dp))
                                 Spacer(Modifier.height(8.dp))
                                 Text(if (showHistory) "No saved checks yet" else if (state.running) "Checking your targets…" else "Your results will appear here", color = Muted, fontSize = 13.sp)
                             }
