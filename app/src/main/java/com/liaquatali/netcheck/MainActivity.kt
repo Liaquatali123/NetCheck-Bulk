@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +61,7 @@ private fun NetCheckScreen(vm: NetCheckViewModel = viewModel()) {
     val clipboard = LocalClipboardManager.current
     var showHistory by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var selectedResult by remember { mutableStateOf<CheckResult?>(null) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) runCatching {
@@ -92,12 +95,13 @@ private fun NetCheckScreen(vm: NetCheckViewModel = viewModel()) {
                     Box(Modifier.size(48.dp).clip(RoundedCornerShape(17.dp))
                         .background(Brush.linearGradient(listOf(Color(0xFF1D8FB7), Color(0xFF6555B9)))),
                         contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.NetworkCheck, null, tint = Color.White, modifier = Modifier.size(27.dp))
+                        Icon(painterResource(R.drawable.netcheck_logo), null, tint = Color.Unspecified, modifier = Modifier.size(34.dp))
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("NETCHECK", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
                         Text("BULK REACHABILITY", color = Muted, fontSize = 10.sp, letterSpacing = 1.8.sp)
+                        Text("Developed by Liaquat Ali", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Medium)
                     }
                     Surface(color = Color(0x3339D9F4), shape = CircleShape, border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
                         Text("v1.0.0", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
@@ -233,12 +237,40 @@ private fun NetCheckScreen(vm: NetCheckViewModel = viewModel()) {
                     }
                 }
             } else {
-                items(list, key = { (if (showHistory) "h-" else "r-") + it.target }) { result -> ResultCard(result) }
+                items(list, key = { (if (showHistory) "h-" else "r-") + it.target }) { result -> ResultCard(result) { selectedResult = result } }
             }
             item {
                 Text("Safety boundary: only the hosts you enter are checked. No port scanning, CIDR expansion, subnet enumeration or network discovery.",
                     color = Color(0xFF8299B1), fontSize = 10.sp, lineHeight = 15.sp)
+                Text("NetCheck Bulk · Developed by Liaquat Ali", color = Color(0xFF8DA8C0), fontSize = 10.sp,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
+        }
+        selectedResult?.let { result ->
+            AlertDialog(
+                onDismissRequest = { selectedResult = null },
+                containerColor = Color(0xFF172B41),
+                titleContentColor = Color.White,
+                textContentColor = Color(0xFFD0DCE8),
+                title = { Text("Host response", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text(result.target, color = Cyan, fontWeight = FontWeight.SemiBold)
+                        Text(if (result.reachable) "REACHABLE" else "FAILED",
+                            color = if (result.reachable) Mint else Rose, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(result.summary, color = Color.White, fontSize = 13.sp)
+                        Divider(color = Line)
+                        ResponseLine("HTTP response", result.httpCode?.toString() ?: "No HTTP response")
+                        ResponseLine("DNS resolution", result.dnsMs?.let { it.toString() + " ms" } ?: "Not completed")
+                        ResponseLine("TCP connection", result.tcpMs?.let { it.toString() + " ms" } ?: "Not connected")
+                        ResponseLine("TLS handshake", result.tlsMs?.let { it.toString() + " ms" } ?: "Not completed / not applicable")
+                        ResponseLine("Total latency", result.totalMs.toString() + " ms")
+                        Text("HTTP 301/302/403 responses still count as reachable when the connection succeeds.",
+                            color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                    }
+                },
+                confirmButton = { TextButton(onClick = { selectedResult = null }) { Text("Close", color = Cyan) } }
+            )
         }
         if (notice != null) {
             SnackbarHost(hostState = remember { SnackbarHostState() }, modifier = Modifier.align(Alignment.BottomCenter))
@@ -267,10 +299,12 @@ private fun MetricCard(label: String, value: String, modifier: Modifier, tint: C
 }
 
 @Composable
-private fun ResultCard(result: CheckResult) {
+private fun ResultCard(result: CheckResult, onClick: () -> Unit) {
     val tint = if (result.reachable) Mint else Rose
-    Column(Modifier.fillMaxWidth().background(Color(0xCC172B41), RoundedCornerShape(19.dp))
-        .border(1.dp, tint.copy(alpha = .35f), RoundedCornerShape(19.dp)).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp))
+        .background(Color(0xCC172B41), RoundedCornerShape(19.dp))
+        .border(1.dp, tint.copy(alpha = .35f), RoundedCornerShape(19.dp))
+        .clickable(onClick = onClick).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(9.dp).background(tint, CircleShape))
             Spacer(Modifier.width(9.dp))
@@ -287,6 +321,14 @@ private fun ResultCard(result: CheckResult) {
             DetailPill("HTTP", result.httpCode?.toString() ?: "—", Modifier.weight(1f))
         }
         Text("TOTAL  " + result.totalMs + " ms", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun ResponseLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Muted, fontSize = 11.sp)
+        Text(value, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
