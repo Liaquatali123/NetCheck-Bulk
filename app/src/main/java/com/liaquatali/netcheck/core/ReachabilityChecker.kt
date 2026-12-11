@@ -1,92 +1,122 @@
 package com.liaquatali.netcheck.core
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLParameters
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
+import kotlin.coroutines.coroutineContext
 
+/** Checks one explicitly supplied endpoint. It never enumerates ports or networks. */
 class ReachabilityChecker {
     private val http = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(5, TimeUnit.SECONDS)
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .build()
+        .connectTimeout(5, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS)
+        .callTimeout(8, TimeUnit.SECONDS).followRedirects(false)
+        .followSslRedirects(false).retryOnConnectionFailure(false).build()
 
     suspend fun check(raw: String): CheckResult = withContext(Dispatchers.IO) {
         val started = System.nanoTime()
-        val parsed = parse(raw) ?: return@withContext CheckResult(raw, false, "Invalid target")
+        val target = TargetParser.parse(raw)
+            ?: return@withContext CheckResult(raw, false, "Invalid target format", totalMs = elapsed(started))
         var dnsMs: Long? = null
         var tcpMs: Long? = null
         var tlsMs: Long? = null
-        var code: Int? = null
+        var httpCode: Int? = null
         try {
+            coroutineContext.ensureActive()
             val dnsStart = System.nanoTime()
-            val addresses = java.net.InetAddress.getAllByName(parsed.host)
+            val addresses = InetAddress.getAllByName(target.host)
             dnsMs = elapsed(dnsStart)
             if (addresses.isEmpty()) return@withContext CheckResult(raw, false, "DNS returned no addresses", dnsMs = dnsMs, totalMs = elapsed(started))
-
+            coroutineContext.ensureActive()
             val tcpStart = System.nanoTime()
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress(parsed.host, parsed.port), 5000)
-            }
+            Socket().use { it.connect(InetSocketAddress(target.host, target.port), CONNECT_TIMEOUT_MS) }
             tcpMs = elapsed(tcpStart)
-
-            if (parsed.scheme == "https") {
+            if (target.scheme == "https") {
+                coroutineContext.ensureActive()
                 val tlsStart = System.nanoTime()
-                val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-                (factory.createSocket(parsed.host, parsed.port) as SSLSocket).use { ssl ->
-                    ssl.soTimeout = 5000
-                    ssl.startHandshake()
-                }
+                tlsHandshake(target.host, target.port)
                 tlsMs = elapsed(tlsStart)
             }
-
-            if (parsed.httpUrl != null) {
+            if (target.httpUrl != null) {
+                coroutineContext.ensureActive()
                 try {
-                    val request = Request.Builder().url(parsed.httpUrl).head().build()
-                    http.newCall(request).execute().use { response -> code = response.code }
+                    val request = Request.Builder().url(target.httpUrl).get().build()
+                    http.newCall(request).execute().use { httpCode = it.code }
                 } catch (_: Exception) {
-                    // TCP/TLS already succeeded: an HTTP-layer error does not erase reachability.
+                    // TCP/TLS success remains a positive reachability result.
                 }
             }
             val summary = when {
-                code != null -> "HTTP response received"
-                parsed.scheme == "https" -> "DNS, TCP and TLS successful"
+                httpCode != null -> "HTTP response received"
+                target.scheme == "https" -> "DNS, TCP and verified TLS successful"
                 else -> "DNS and TCP successful"
             }
-            CheckResult(raw, true, summary, dnsMs, tcpMs, tlsMs, code, elapsed(started))
+            CheckResult(raw, true, summary, dnsMs, tcpMs, tlsMs, httpCode, elapsed(started))
         } catch (e: Exception) {
-            CheckResult(raw, false, e.message?.take(110) ?: "Connection failed", dnsMs, tcpMs, tlsMs, code, elapsed(started))
+            coroutineContext.ensureActive()
+            CheckResult(raw, false, e.message?.take(110)?.ifBlank { "Connection failed" } ?: "Connection failed",
+                dnsMs, tcpMs, tlsMs, httpCode, elapsed(started))
         }
     }
 
-    private data class Target(val host: String, val port: Int, val scheme: String, val httpUrl: String?)
+    private fun tlsHandshake(host: String, port: Int) {
+        val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
+        (factory.createSocket() as SSLSocket).use { socket ->
+            socket.soTimeout = CONNECT_TIMEOUT_MS
+            socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+            val parameters: SSLParameters = socket.sslParameters
+            parameters.endpointIdentificationAlgorithm = "HTTPS"
+            if (!isIpAddress(host)) parameters.serverNames = listOf(SNIHostName(host))
+            socket.sslParameters = parameters
+            socket.startHandshake()
+        }
+    }
 
-    private fun parse(raw: String): Target? {
+    private fun isIpAddress(host: String) =
+        host.contains(':') || host.matches(Regex("\\d{1,3}(\\.\\d{1,3}){3}"))
+
+    private fun elapsed(start: Long) = (System.nanoTime() - start) / 1_000_000
+    private companion object { const val CONNECT_TIMEOUT_MS = 5_000 }
+}
+
+internal data class ParsedTarget(val host: String, val port: Int, val scheme: String, val httpUrl: String?)
+
+internal object TargetParser {
+    fun parse(raw: String): ParsedTarget? {
         val value = raw.trim()
-        if (value.isBlank() || value.contains("/") && !value.startsWith("http://") && !value.startsWith("https://")) return null
+        if (value.isEmpty() || value.any { it.isWhitespace() } || value.contains('*')) return null
         return try {
-            val uri = if (value.startsWith("http://") || value.startsWith("https://")) URI(value) else URI("tcp://$value")
-            val host = uri.host ?: return null
-            if (host.contains("*") || host.equals("localhost", true)) return null
-            val scheme = if (uri.scheme == "https") "https" else if (uri.scheme == "http") "http" else "tcp"
+            val uri = when {
+                value.startsWith("https://", true) || value.startsWith("http://", true) -> URI(value)
+                value.startsWith("tcp://", true) -> URI(value)
+                else -> URI("tcp://$value")
+            }
+            val host = uri.host?.takeIf { it.isNotBlank() } ?: return null
+            if (host.equals("localhost", true) || host.endsWith(".local", true)) return null
+            if (uri.rawUserInfo != null || uri.rawFragment != null) return null
+            val scheme = uri.scheme.lowercase()
+            if (scheme !in setOf("http", "https", "tcp")) return null
             val port = when {
-                uri.port > 0 -> uri.port
+                uri.port in 1..65535 -> uri.port
+                uri.port != -1 -> return null
                 scheme == "https" -> 443
                 scheme == "http" -> 80
                 else -> 443
             }
-            val url = if (scheme == "http" || scheme == "https") value else null
-            Target(host, port, scheme, url)
+            val httpUrl = if (scheme == "http" || scheme == "https") {
+                if (uri.rawPath.isNullOrEmpty()) "$value/" else value
+            } else null
+            ParsedTarget(host, port, scheme, httpUrl)
         } catch (_: Exception) { null }
     }
-
-    private fun elapsed(start: Long) = (System.nanoTime() - start) / 1_000_000
 }
