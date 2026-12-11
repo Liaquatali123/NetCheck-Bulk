@@ -287,8 +287,8 @@ private fun ResultCard(result: CheckResult) {
 }
 
 @Composable
-private fun DetailPill(label: String, value: String) {
-    Column(Modifier.weight(1f).background(Color(0x55243C55), RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 7.dp)) {
+private fun DetailPill(label: String, value: String, modifier: Modifier) {
+    Column(modifier.background(Color(0x55243C55), RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 7.dp)) {
         Text(label, color = Color(0xFF8DA8C0), fontSize = 8.sp, letterSpacing = .5.sp)
         Text(value, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
