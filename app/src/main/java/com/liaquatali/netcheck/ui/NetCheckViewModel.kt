@@ -43,17 +43,21 @@ class NetCheckViewModel : ViewModel() {
     fun clearInput() { _state.update { it.copy(input = "", results = emptyList(), completed = 0, total = 0) } }
     fun setFilter(value: String) { _state.update { it.copy(filter = value) } }
 
+    private var checkJob: kotlinx.coroutines.Job? = null
+
     fun start() {
         val targets = _state.value.input.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (targets.isEmpty() || _state.value.running) return
+        checkJob?.cancel()
         _state.update { it.copy(results = emptyList(), running = true, completed = 0, total = targets.size) }
-        viewModelScope.launch {
+        checkJob = viewModelScope.launch {
             val semaphore = Semaphore(15)
             try {
                 coroutineScope {
                     targets.map { target ->
                         async(Dispatchers.IO) {
                             semaphore.withPermit {
+                                kotlinx.coroutines.ensureActive()
                                 val result = checker.check(target)
                                 _state.update { current -> current.copy(results = current.results + result, completed = current.completed + 1) }
                             }
@@ -61,12 +65,17 @@ class NetCheckViewModel : ViewModel() {
                     }.awaitAll()
                 }
             } catch (_: CancellationException) {
-                // Stop requested.
+                // Stop requested; completed results remain visible.
             } finally {
                 _state.update { it.copy(running = false) }
+                checkJob = null
             }
         }
     }
 
-    fun stop() { /* cancellation is wired in the next iteration */ }
+    fun stop() {
+        checkJob?.cancel()
+        checkJob = null
+        _state.update { it.copy(running = false) }
+    }
 }
