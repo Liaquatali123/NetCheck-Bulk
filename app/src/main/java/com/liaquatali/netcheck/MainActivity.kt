@@ -196,10 +196,14 @@ private fun NetCheckScreen(vm: NetCheckViewModel = viewModel()) {
                         }
                         Spacer(Modifier.weight(1f))
                         IconButton(onClick = {
-                            val text = vm.copyTargets(false)
-                            clipboard.setText(AnnotatedString(text)); notice = "All targets copied"
+                            clipboard.setText(AnnotatedString(vm.copyTargets(true))); notice = "Reachable targets copied"
+                        }, enabled = state.reachable > 0) {
+                            Icon(Icons.Default.CheckCircle, "Copy reachable", tint = Mint)
+                        }
+                        IconButton(onClick = {
+                            clipboard.setText(AnnotatedString(vm.copyTargets(false))); notice = "All targets copied"
                         }, enabled = state.results.isNotEmpty()) {
-                            Icon(Icons.Default.ContentCopy, "Copy targets", tint = Cyan)
+                            Icon(Icons.Default.ContentCopy, "Copy all targets", tint = Cyan)
                         }
                         IconButton(onClick = { exportLauncher.launch("netcheck-report.txt") }, enabled = state.results.isNotEmpty()) {
                             Icon(Icons.Default.FileDownload, "Export report", tint = Cyan)
