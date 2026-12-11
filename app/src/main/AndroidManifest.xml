@@ -4,6 +4,7 @@
     <application
         android:allowBackup="false"
         android:label="NetCheck Bulk"
+        android:icon="@drawable/netcheck_logo"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">
