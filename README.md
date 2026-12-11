@@ -17,13 +17,13 @@
 ## Input formats
 
 One target per line:
-- example.com (TCP 443)
-- example.com:8443 (TCP 8443)
+- example.com (HTTPS on port 443, with verified TLS)
+- example.com:8443 (TCP 8443 only)
 - https://example.com/health
 - http://example.com/status
 - 192.0.2.10:443
 
-The application checks only the host and port specified by each line. It does not try adjacent ports.
+A bare hostname defaults to HTTPS on port 443. An explicit host:port entry performs TCP-only reachability. The application checks only the host and port specified by each line. It does not try adjacent ports.
 
 ## Explicit exclusions
 
