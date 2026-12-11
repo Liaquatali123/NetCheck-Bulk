@@ -56,7 +56,7 @@ class NetCheckViewModel(application: Application) : AndroidViewModel(application
     fun setFilter(value: String) { _state.update { it.copy(filter = value) } }
 
     fun start() {
-        val targets = _state.value.input.lineSequence().map(String::trim)
+        val targets = _state.value.input.lineSequence().map { it.trim() }
             .filter(String::isNotEmpty).distinct()
             .filterNot { it.contains('/') && !it.startsWith("http://") && !it.startsWith("https://") }
         if (_state.value.running) return
@@ -74,7 +74,7 @@ class NetCheckViewModel(application: Application) : AndroidViewModel(application
             val semaphore = Semaphore(15)
             try {
                 coroutineScope {
-                    targets.mapIndexed { index, target ->
+                    targets.map { target ->
                         async(Dispatchers.IO) {
                             semaphore.withPermit {
                                 val result = checker.check(target)
