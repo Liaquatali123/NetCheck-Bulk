@@ -58,7 +58,7 @@ class NetCheckViewModel(application: Application) : AndroidViewModel(application
     fun start() {
         val targets = _state.value.input.lineSequence().map { it.trim() }
             .filter(String::isNotEmpty).distinct()
-            .filterNot { it.contains('/') && !it.startsWith("http://") && !it.startsWith("https://") && !it.startsWith("tcp://") }.toList()
+            .toList()
         if (_state.value.running) return
         if (targets.isEmpty()) {
             _state.update { it.copy(error = "Enter at least one host or URL. CIDR and subnet ranges are not supported.") }
