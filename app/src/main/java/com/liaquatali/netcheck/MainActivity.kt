@@ -277,10 +277,10 @@ private fun ResultCard(result: CheckResult) {
         Text(result.summary, color = Color(0xFFD0DCE8), fontSize = 12.sp)
         Spacer(Modifier.height(9.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            DetailPill("DNS", result.dnsMs?.let { it.toString() + "ms" } ?: "—")
-            DetailPill("TCP", result.tcpMs?.let { it.toString() + "ms" } ?: "—")
-            DetailPill("TLS", result.tlsMs?.let { it.toString() + "ms" } ?: "—")
-            DetailPill("HTTP", result.httpCode?.toString() ?: "—")
+            DetailPill("DNS", result.dnsMs?.let { it.toString() + "ms" } ?: "—", Modifier.weight(1f))
+            DetailPill("TCP", result.tcpMs?.let { it.toString() + "ms" } ?: "—", Modifier.weight(1f))
+            DetailPill("TLS", result.tlsMs?.let { it.toString() + "ms" } ?: "—", Modifier.weight(1f))
+            DetailPill("HTTP", result.httpCode?.toString() ?: "—", Modifier.weight(1f))
         }
         Text("TOTAL  " + result.totalMs + " ms", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
     }
