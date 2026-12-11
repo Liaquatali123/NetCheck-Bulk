@@ -11,7 +11,7 @@ class TargetParserTest {
         assertNotNull(target)
         assertEquals("example.com", target!!.host)
         assertEquals(443, target.port)
-        assertEquals("tcp", target.scheme)
+        assertEquals("https", target.scheme)
     }
 
     @Test fun parsesHttpAndHttpsUrls() {
