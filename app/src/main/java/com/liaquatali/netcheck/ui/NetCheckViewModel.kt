@@ -96,7 +96,7 @@ class NetCheckViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun stop() { checkJob?.cancel(); _state.update { it.copy(running = false) } }
+    fun stop() { checkJob?.cancel() }
 
     fun loadTargets(text: String) {
         val cleaned = text.lineSequence().map(String::trim)
@@ -106,7 +106,7 @@ class NetCheckViewModel(application: Application) : AndroidViewModel(application
 
     fun exportText(): String = buildString {
         appendLine("NETCHECK BULK REPORT")
-        appendLine("Generated: " + java.time.Instant.now())
+        appendLine("Generated: " + java.util.Date())
         appendLine("Targets: " + _state.value.results.size)
         appendLine()
         _state.value.results.forEach { r ->
