@@ -105,7 +105,7 @@ internal object TargetParser {
             if (host.equals("localhost", true) || host.endsWith(".local", true)) return null
             if (uri.rawUserInfo != null || uri.rawFragment != null) return null
             if (uri.scheme.equals("tcp", true) && (!uri.rawPath.isNullOrEmpty() || uri.rawQuery != null)) return null
-            val scheme = uri.scheme.lowercase()
+            val scheme = when {\n                uri.scheme.equals("http", true) -> "http"\n                uri.scheme.equals("https", true) -> "https"\n                uri.port == -1 -> "https"\n                else -> "tcp"\n            }
             if (scheme !in setOf("http", "https", "tcp")) return null
             val port = when {
                 uri.port in 1..65535 -> uri.port
