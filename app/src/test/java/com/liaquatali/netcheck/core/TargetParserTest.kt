@@ -25,7 +25,13 @@ class TargetParserTest {
         assertEquals("http://example.com/", http?.httpUrl)
     }
 
-    @Test fun explicitTcpSchemeDoesNotImplyTls() {\n        val target = TargetParser.parse("tcp://example.com")\n        assertEquals("tcp", target?.scheme)\n        assertEquals(443, target?.port)\n    }\n\n    @Test fun parsesOnlyTheExplicitHostPort() {
+    @Test fun explicitTcpSchemeDoesNotImplyTls() {
+        val target = TargetParser.parse("tcp://example.com")
+        assertEquals("tcp", target?.scheme)
+        assertEquals(443, target?.port)
+    }
+
+    @Test fun parsesOnlyTheExplicitHostPort() {
         val target = TargetParser.parse("192.0.2.10:8443")
         assertEquals("192.0.2.10", target?.host)
         assertEquals(8443, target?.port)
