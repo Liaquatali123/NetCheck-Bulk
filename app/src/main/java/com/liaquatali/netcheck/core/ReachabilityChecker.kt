@@ -30,7 +30,7 @@ class ReachabilityChecker {
         var dnsMs: Long? = null
         var tcpMs: Long? = null
         var tlsMs: Long? = null
-        var httpCode: Int? = null
+        var httpCode: Int? = null\n        var tlsFailure: String? = null
         try {
             coroutineContext.ensureActive()
             val dnsStart = System.nanoTime()
@@ -47,7 +47,7 @@ class ReachabilityChecker {
                 tlsHandshake(target.host, target.port)
                 tlsMs = elapsed(tlsStart)
             }
-            if (target.httpUrl != null) {
+            if (target.httpUrl != null && tlsFailure == null) {
                 coroutineContext.ensureActive()
                 try {
                     val request = Request.Builder().url(target.httpUrl).get().build()
@@ -58,7 +58,7 @@ class ReachabilityChecker {
             }
             val summary = when {
                 httpCode != null -> "HTTP response received"
-                target.scheme == "https" -> "DNS, TCP and verified TLS successful"
+                tlsFailure != null -> "TCP reachable; TLS failed: " + tlsFailure\n                target.scheme == "https" -> "DNS, TCP and verified TLS successful"
                 else -> "DNS and TCP successful"
             }
             CheckResult(raw, true, summary, dnsMs, tcpMs, tlsMs, httpCode, elapsed(started))
@@ -120,7 +120,7 @@ internal object TargetParser {
                 else -> 443
             }
             val httpUrl = if (scheme == "http" || scheme == "https") {
-                if (uri.rawPath.isNullOrEmpty()) "$value/" else value
+                if (uri.rawPath.isNullOrEmpty()) (if (value.startsWith("http://", true) || value.startsWith("https://", true)) "$value/" else "https://$value/") else value
             } else null
             ParsedTarget(host, port, scheme, httpUrl)
         } catch (_: Exception) { null }
