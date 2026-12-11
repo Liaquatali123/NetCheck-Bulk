@@ -1,35 +1,53 @@
 package com.liaquatali.netcheck
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.liaquatali.netcheck.core.CheckResult
 import com.liaquatali.netcheck.ui.NetCheckViewModel
-import com.liaquatali.netcheck.ui.CheckUiState
 import com.liaquatali.netcheck.ui.theme.NetCheckTheme
+
+private val Ink = Color(0xFF07111F)
+private val Glass = Color(0xCC14263B)
+private val Line = Color(0x554DD9F5)
+private val Muted = Color(0xFFA8BBD0)
+private val Cyan = Color(0xFF5BE1FA)
+private val Mint = Color(0xFF58E0B2)
+private val Rose = Color(0xFFFF8299)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(7, 17, 31)
+        window.navigationBarColor = android.graphics.Color.rgb(7, 17, 31)
         setContent { NetCheckTheme { NetCheckScreen() } }
     }
 }
@@ -37,127 +55,241 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun NetCheckScreen(vm: NetCheckViewModel = viewModel()) {
     val state by vm.state.collectAsState()
-    val bg = Brush.linearGradient(listOf(Color(0xFF071321), Color(0xFF101A35), Color(0xFF21163B)))
-    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF081321)) {
-        Box(Modifier.fillMaxSize().background(bg)) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 28.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                item {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var showHistory by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                ?: error("Could not open selected file")
+        }.onSuccess { vm.loadTargets(it); notice = "Targets imported" }
+            .onFailure { notice = it.message ?: "Import failed" }
+    }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        if (uri != null) runCatching {
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(vm.exportText()) }
+                ?: error("Could not create report")
+        }.onSuccess { notice = "Report exported" }
+            .onFailure { notice = it.message ?: "Export failed" }
+    }
+
+    Box(Modifier.fillMaxSize().background(
+        Brush.linearGradient(listOf(Color(0xFF07111F), Color(0xFF10253B), Color(0xFF211A3B)))
+    )) {
+        Box(Modifier.align(Alignment.TopEnd).size(260.dp).offset(x = 100.dp, y = (-80).dp)
+            .background(Brush.radialGradient(listOf(Color(0x4436C9F5), Color.Transparent)), CircleShape))
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 34.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(17.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFF1D8FB7), Color(0xFF6555B9)))),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.NetworkCheck, null, tint = Color.White, modifier = Modifier.size(27.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("NETCHECK", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
+                        Text("BULK REACHABILITY", color = Muted, fontSize = 10.sp, letterSpacing = 1.8.sp)
+                    }
+                    Surface(color = Color(0x3339D9F4), shape = CircleShape, border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
+                        Text("v1.0.0", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
+                    }
+                }
+            }
+            item {
+                GlassPanel {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(44.dp).background(Color(0x3339D7FF), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.NetworkCheck, null, tint = Color(0xFF54D9FF))
-                        }
-                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("NETCHECK", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                            Text("BULK REACHABILITY", color = Color(0xFF91A9C5), fontSize = 11.sp, letterSpacing = 1.5.sp)
+                            Text("Target workspace", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Text("One explicit host per line · Up to 500 targets", color = Muted, fontSize = 11.sp)
                         }
-                        Text("v1.0", color = Color(0xFF91A9C5), fontSize = 12.sp)
+                        Icon(Icons.Default.Tune, null, tint = Cyan)
                     }
-                }
-                item {
-                    Column(
-                        Modifier.fillMaxWidth().background(Color(0xAA14263B), RoundedCornerShape(24.dp))
-                            .border(1.dp, Color(0x5549C9F5), RoundedCornerShape(24.dp)).padding(18.dp)
+                    Spacer(Modifier.height(14.dp))
+                    OutlinedTextField(
+                        value = state.input,
+                        onValueChange = vm::setInput,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 148.dp),
+                        placeholder = { Text("example.com\nhttps://google.com\n1.1.1.1:443", color = Color(0xFF7890AA), lineHeight = 21.sp) },
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 21.sp),
+                        minLines = 5,
+                        maxLines = 9,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Cyan, unfocusedBorderColor = Color(0x445D829D),
+                            focusedContainerColor = Color(0x77202F45), unfocusedContainerColor = Color(0x77202F45),
+                            cursorColor = Cyan
+                        ),
+                        shape = RoundedCornerShape(17.dp)
+                    )
+                    if (state.error != null) {
+                        Spacer(Modifier.height(7.dp))
+                        Text(state.error.orEmpty(), color = Rose, fontSize = 11.sp)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { importLauncher.launch(arrayOf("text/plain", "text/*")) },
+                            modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Icon(Icons.Default.FileUpload, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(5.dp)); Text("Import", fontSize = 12.sp)
+                        }
+                        OutlinedButton(onClick = {
+                            clipboard.getText()?.text?.let(vm::loadTargets)
+                            notice = "Clipboard targets added"
+                        }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Icon(Icons.Default.ContentPaste, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(5.dp)); Text("Paste", fontSize = 12.sp)
+                        }
+                        OutlinedButton(onClick = vm::clearInput, modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Icon(Icons.Default.DeleteOutline, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(5.dp)); Text("Clear", fontSize = 12.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = { if (state.running) vm.stop() else vm.start() },
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = if (state.running) Color(0xFFB84764) else Color(0xFF168EB6)),
+                        shape = RoundedCornerShape(16.dp)
                     ) {
-                        Text("Target workspace", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp))
-                        Text("Enter domains, IPs or IP:port — one target per line.", color = Color(0xFF9DB3CC), fontSize = 12.sp)
-                        Spacer(Modifier.height(14.dp))
-                        BasicTextField(
-                            value = state.input,
-                            onValueChange = vm::setInput,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 124.dp).background(Color(0xAA091727), RoundedCornerShape(16.dp)).padding(14.dp),
-                            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 21.sp),
-                            decorationBox = { inner ->
-                                Box {
-                                    if (state.input.isEmpty()) Text("example.com\nhttps://google.com\n1.1.1.1:443", color = Color(0xFF637D99), fontSize = 14.sp)
-                                    inner()
-                                }
-                            }
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = vm::clearInput, modifier = Modifier.weight(1f)) { Text("Clear") }
-                            Button(
-                                onClick = { if (state.running) vm.stop() else vm.start() },
-                                modifier = Modifier.weight(1.5f),
-                                colors = ButtonDefaults.buttonColors(containerColor = if (state.running) Color(0xFFB84D68) else Color(0xFF16A9D2))
-                            ) {
-                                Icon(if (state.running) Icons.Default.Stop else Icons.Default.PlayArrow, null)
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (state.running) "Stop checks" else "Start checks")
-                            }
+                        Icon(if (state.running) Icons.Default.Stop else Icons.Default.PlayArrow, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (state.running) "STOP CHECKS" else "START REACHABILITY CHECK", fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
+                    }
+                    Text("DNS · TCP · verified TLS/SNI · HTTP status · latency", color = Color(0xFF9AB4CA), fontSize = 10.sp, modifier = Modifier.padding(top = 10.dp))
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    MetricCard("TOTAL", state.total.toString(), Modifier.weight(1f), Cyan)
+                    MetricCard("REACHABLE", state.reachable.toString(), Modifier.weight(1f), Mint)
+                    MetricCard("FAILED", state.failed.toString(), Modifier.weight(1f), Rose)
+                }
+                if (state.total > 0) {
+                    Spacer(Modifier.height(10.dp))
+                    LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                        color = Cyan, trackColor = Color(0x445D7892))
+                    Text(state.completed.toString() + " / " + state.total + " completed" +
+                        if (state.running) "  ·  Checking" else "  ·  Finished",
+                        color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+                }
+            }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (showHistory) "Recent history" else "Check results", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showHistory = !showHistory }) {
+                        Icon(if (showHistory) Icons.Default.NetworkCheck else Icons.Default.History, null, tint = Cyan, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp)); Text(if (showHistory) "Results" else "History", color = Cyan)
+                    }
+                }
+                if (!showHistory) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        listOf("ALL", "UP", "DOWN").forEach { f ->
+                            FilterChip(selected = state.filter == f, onClick = { vm.setFilter(f) },
+                                label = { Text(when (f) { "UP" -> "Reachable"; "DOWN" -> "Failed"; else -> "All" }) })
                         }
-                    }
-                }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                        MetricCard("TOTAL", state.total.toString(), Modifier.weight(1f))
-                        MetricCard("REACHABLE", state.reachable.toString(), Modifier.weight(1f), Color(0xFF42D6A4))
-                        MetricCard("FAILED", state.failed.toString(), Modifier.weight(1f), Color(0xFFFF7891))
-                    }
-                    if (state.total > 0) {
-                        Spacer(Modifier.height(12.dp))
-                        LinearProgressIndicator(
-                            progress = { state.progress },
-                            modifier = Modifier.fillMaxWidth().height(6.dp),
-                            color = Color(0xFF43D5F4),
-                            trackColor = Color(0x334D6680)
-                        )
-                        Text("${state.completed} / ${state.total} completed", color = Color(0xFF9DB3CC), fontSize = 11.sp)
-                    }
-                }
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Results", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-                        Text("ALL", color = Color(0xFF56D9F7), fontSize = 11.sp, modifier = Modifier.clickable { vm.setFilter("ALL") }.padding(6.dp))
-                        Text("UP", color = Color(0xFF42D6A4), fontSize = 11.sp, modifier = Modifier.clickable { vm.setFilter("UP") }.padding(6.dp))
-                        Text("DOWN", color = Color(0xFFFF7891), fontSize = 11.sp, modifier = Modifier.clickable { vm.setFilter("DOWN") }.padding(6.dp))
-                    }
-                }
-                if (state.visibleResults.isEmpty()) {
-                    item {
-                        Box(Modifier.fillMaxWidth().background(Color(0x6614263B), RoundedCornerShape(18.dp)).padding(24.dp), contentAlignment = Alignment.Center) {
-                            Text(if (state.running) "Checking targets…" else "Your results will appear here.", color = Color(0xFF9DB3CC))
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = {
+                            val text = vm.copyTargets(false)
+                            clipboard.setText(AnnotatedString(text)); notice = "All targets copied"
+                        }, enabled = state.results.isNotEmpty()) {
+                            Icon(Icons.Default.ContentCopy, "Copy targets", tint = Cyan)
+                        }
+                        IconButton(onClick = { exportLauncher.launch("netcheck-report.txt") }, enabled = state.results.isNotEmpty()) {
+                            Icon(Icons.Default.FileDownload, "Export report", tint = Cyan)
                         }
                     }
                 } else {
-                    items(state.visibleResults, key = { it.target }) { result ->
-                        ResultCard(result)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            clipboard.setText(AnnotatedString(state.history.joinToString("\n") { it.target }))
+                            notice = "History targets copied"
+                        }, enabled = state.history.isNotEmpty()) { Text("Copy history") }
+                        OutlinedButton(onClick = vm::clearHistory, enabled = state.history.isNotEmpty()) { Text("Clear history") }
                     }
                 }
+            }
+            val list = if (showHistory) state.history else state.visibleResults
+            if (list.isEmpty()) {
                 item {
-                    Text("Checks are limited to targets you explicitly provide. No port scanning, CIDR expansion or network discovery.", color = Color(0xFF7189A5), fontSize = 11.sp, lineHeight = 16.sp)
+                    GlassPanel {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(if (showHistory) Icons.Default.History else Icons.Default.WifiFind, null, tint = Color(0xFF7697B5), modifier = Modifier.size(32.dp))
+                                Spacer(Modifier.height(8.dp))
+                                Text(if (showHistory) "No saved checks yet" else if (state.running) "Checking your targets…" else "Your results will appear here", color = Muted, fontSize = 13.sp)
+                            }
+                        }
+                    }
                 }
+            } else {
+                items(list, key = { (if (showHistory) "h-" else "r-") + it.target }) { result -> ResultCard(result) }
+            }
+            item {
+                Text("Safety boundary: only the hosts you enter are checked. No port scanning, CIDR expansion, subnet enumeration or network discovery.",
+                    color = Color(0xFF8299B1), fontSize = 10.sp, lineHeight = 15.sp)
+            }
+        }
+        if (notice != null) {
+            SnackbarHost(hostState = remember { SnackbarHostState() }, modifier = Modifier.align(Alignment.BottomCenter))
+            LaunchedEffect(notice) { kotlinx.coroutines.delay(2200); notice = null }
+            Surface(Modifier.align(Alignment.BottomCenter).padding(18.dp), color = Color(0xEE20364D), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
+                Text(notice.orEmpty(), color = Color.White, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp), fontSize = 12.sp)
             }
         }
     }
 }
 
 @Composable
-private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier, tint: Color = Color(0xFF63CFF0)) {
-    Column(modifier.background(Color(0x99182B42), RoundedCornerShape(17.dp)).border(1.dp, Color(0x334FC7E8), RoundedCornerShape(17.dp)).padding(12.dp)) {
-        Text(label, color = Color(0xFF91A9C5), fontSize = 9.sp, letterSpacing = 1.sp)
-        Text(value, color = tint, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+private fun GlassPanel(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth()
+        .background(Brush.linearGradient(listOf(Color(0xDD1A3048), Color(0xAA15263E))), RoundedCornerShape(25.dp))
+        .border(1.dp, Line, RoundedCornerShape(25.dp)).padding(17.dp), content = content)
+}
+
+@Composable
+private fun MetricCard(label: String, value: String, modifier: Modifier, tint: Color) {
+    Column(modifier.background(Color(0xBB192D43), RoundedCornerShape(18.dp))
+        .border(1.dp, Color(0x4454CDEB), RoundedCornerShape(18.dp)).padding(12.dp)) {
+        Text(label, color = Muted, fontSize = 9.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, color = tint, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
 @Composable
-private fun ResultCard(result: com.liaquatali.netcheck.core.CheckResult) {
-    val good = result.reachable
-    Column(Modifier.fillMaxWidth().background(Color(0xAA15283E), RoundedCornerShape(17.dp)).border(1.dp, if (good) Color(0x5542D6A4) else Color(0x55FF7891), RoundedCornerShape(17.dp)).padding(14.dp)) {
+private fun ResultCard(result: CheckResult) {
+    val tint = if (result.reachable) Mint else Rose
+    Column(Modifier.fillMaxWidth().background(Color(0xCC172B41), RoundedCornerShape(19.dp))
+        .border(1.dp, tint.copy(alpha = .35f), RoundedCornerShape(19.dp)).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).background(if (good) Color(0xFF42D6A4) else Color(0xFFFF7891), RoundedCornerShape(50)))
+            Box(Modifier.size(9.dp).background(tint, CircleShape))
             Spacer(Modifier.width(9.dp))
-            Text(result.target, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text(if (good) "REACHABLE" else "FAILED", color = if (good) Color(0xFF42D6A4) else Color(0xFFFF7891), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(result.target, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), fontSize = 14.sp)
+            Text(if (result.reachable) "REACHABLE" else "FAILED", color = tint, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
         }
-        Spacer(Modifier.height(8.dp))
-        Text(result.summary, color = Color(0xFFB5C7DB), fontSize = 12.sp)
-        Text("DNS ${result.dnsMs ?: "—"} ms  •  TCP ${result.tcpMs ?: "—"} ms  •  TLS ${result.tlsMs ?: "—"} ms  •  HTTP ${result.httpCode ?: "—"}  •  Total ${result.totalMs} ms", color = Color(0xFF7FA1BF), fontSize = 10.sp)
+        Spacer(Modifier.height(7.dp))
+        Text(result.summary, color = Color(0xFFD0DCE8), fontSize = 12.sp)
+        Spacer(Modifier.height(9.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            DetailPill("DNS", result.dnsMs?.let { it.toString() + "ms" } ?: "—")
+            DetailPill("TCP", result.tcpMs?.let { it.toString() + "ms" } ?: "—")
+            DetailPill("TLS", result.tlsMs?.let { it.toString() + "ms" } ?: "—")
+            DetailPill("HTTP", result.httpCode?.toString() ?: "—")
+        }
+        Text("TOTAL  " + result.totalMs + " ms", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun DetailPill(label: String, value: String) {
+    Column(Modifier.weight(1f).background(Color(0x55243C55), RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 7.dp)) {
+        Text(label, color = Color(0xFF8DA8C0), fontSize = 8.sp, letterSpacing = .5.sp)
+        Text(value, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
